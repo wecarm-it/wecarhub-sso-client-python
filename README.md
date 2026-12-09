@@ -5,13 +5,21 @@
 - 파이썬 3.11 이상
 - 의존성: `requests`, `cryptography` (Flask 어댑터를 쓰면 `Flask` 2.2 이상)
 
-연동 방법 전체(허브 쪽 등록, 계정 연결 화면)는 허브 저장소의 `docs/sso-integration.md` 를 본다.
+PHP 서비스는 [wecarhub-sso-client](https://github.com/wecarm-it/wecarhub-sso-client) 를 쓴다.
 
 ## 설치
 
-비공개 저장소다. 서비스 서버에 이 저장소를 읽을 수 있는 git https 인증이 있어야 한다.
+공개 저장소라 인증 없이 받는다. PyPI 에는 올리지 않았으므로 git 주소와 태그로 설치한다.
 
-**(1) 호스트에서 태그를 받아 앱 폴더에 넣고 이미지에 굽기 — 권장.** 이미지 빌드 안에서는 비공개 저장소를 읽을 수 없으므로, 빌드 전에 호스트에서 받아 둔다.
+`requirements.txt` 에 한 줄:
+
+```
+wecar-hub-sso-client @ git+https://github.com/wecarm-it/wecarhub-sso-client-python.git@v1.0.0
+```
+
+이미지 빌드 중에 설치한다면 빌드 단계에 `git` 이 있어야 한다(`python:*-slim` 이미지에는 없다 — `apt-get install -y git` 을 먼저 하거나 아래 방법을 쓴다).
+
+git 없이 넣기 — 태그를 받아 앱 폴더에 두고 이미지에 굽는다:
 
 ```sh
 git clone --depth 1 --branch v1.0.0 https://github.com/wecarm-it/wecarhub-sso-client-python.git vendor/wecar-hub-sso-client
@@ -23,15 +31,9 @@ rm -rf vendor/wecar-hub-sso-client/.git      # 받은 폴더는 .gitignore 에 �
 - Dockerfile 에서 `RUN pip install --no-deps ./vendor/wecar-hub-sso-client` (의존성 `requests`·`cryptography` 는 앱의 requirements.txt 에 버전을 고정해 둔다)
 - 설치 없이 `vendor/wecar-hub-sso-client/src` 를 `sys.path`(또는 `PYTHONPATH`)에 넣는다
 
-**(2) pip 로 바로 설치** — 빌드 환경이 저장소를 읽을 수 있을 때만.
+### 패키지 없이도 앱이 뜨게 하려면
 
-```
-wecar-hub-sso-client @ git+https://github.com/wecarm-it/wecarhub-sso-client-python.git@v1.0.0
-```
-
-### 패키지가 없을 때
-
-저장소를 읽을 수 없는 PC(외부 개발자, 로컬 개발)에서도 앱이 떠야 한다면, 앱에서 `import` 를 감싸 **패키지가 없으면 허브 로그인만 꺼지게** 한다.
+패키지를 설치하지 않은 환경(로컬 개발 등)에서도 앱이 떠야 한다면, 앱에서 `import` 를 감싸 **패키지가 없으면 허브 로그인만 꺼지게** 한다.
 
 ```python
 try:
@@ -125,7 +127,7 @@ init_hub_sso(app, login_handler=hub_login, account_verifier=hub_verify,
 - 로그인 후 이동: `HubLoginResult.success(주소)` → `return_to` → `default_return_to` 순서.
 - 실패하면 `failure_redirect` 로 보내고 안내 문구를 `session['hub_sso_error']` 에 담는다. 템플릿의 `hub_sso_error()` 가 한 번 꺼내 보여 주고 지운다(Flask 의 `flash` 는 쓰지 않아 앱의 다른 안내 문구와 섞이지 않는다).
 - `hub_user` 에서 쓸 수 있는 값: `account_id`, `subject`(허브 사용자 ID, 로그용), `name`, `email`, `claims`, `id_token`, `return_to`. 회원은 반드시 `account_id` 로 찾는다(이메일·이름으로 찾지 않는다).
-- 계정 연결이 없는 직원은 허브가 연결 화면에서 처리하므로 콜백까지 오지 않는다.
+- 계정 연결이 없는 사용자는 허브가 연결 화면에서 처리하므로 콜백까지 오지 않는다.
 - 세션 쿠키는 `SameSite=Lax`(Flask 기본 동작)여야 허브에서 돌아오는 요청에 실린다. `Strict` 로 두면 안 된다.
 - CSRF 보호(Flask-WTF 등)를 쓰는 앱은 `hub_sso.verify_account` 를 예외로 둔다: `csrf.exempt(app.blueprints['hub_sso'])`.
 
@@ -175,3 +177,7 @@ HUB_SSO_PHP_LIB=/경로/wecarhub-sso-client pytest tests/test_php_compat.py   # 
 - return_to: PHP 와 같은 규칙. Flask 어댑터는 쿠키 세션에 담기 때문에 512자를 넘는 값은 무시한다.
 - Flask 어댑터는 id_token 을 기본으로는 세션에 두지 않는다(쿠키 세션이 커진다). 허브 로그아웃까지 하려면 `store_id_token=True`.
 - 파일 캐시(discovery·JWKS)는 없다. 메모리 캐시만 있고, 다른 저장소가 필요하면 `Cache` 를 구현해 넘긴다.
+
+## 라이선스
+
+위카모빌리티 서비스 연동용으로 공개한 코드다. 별도 허락 없이 다른 용도로 쓰거나 재배포할 수 없다(proprietary).
